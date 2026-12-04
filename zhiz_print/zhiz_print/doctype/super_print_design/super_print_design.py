@@ -500,9 +500,14 @@ class SuperPrintDesign(frappe.model.document.Document):
                 # Text Editor(Quill 富文本)字段存 HTML(如 <div class="ql-editor"><p>..</p></div>),
                 # static 单元格会 escape_html → 原样显示标签。先 strip 成纯文本,
                 # 符合"打印显示文本"语义(要保留富文本格式需另行渲染,不走此路径)。
-                df = doc.meta.get_field(field_name) if hasattr(doc, 'meta') else None
+                # getattr 守卫:报表模式伪 doc(frappe._dict)取 meta 得 None 而非抛错,
+                # hasattr 恒真后 .get_field 必炸 → 整页 Preview failed。
+                meta = getattr(doc, 'meta', None)
+                df = meta.get_field(field_name) if meta else None
                 if df and df.fieldtype == 'Text Editor' and v:
-                    v = frappe.utils.strip_html_tags(v)
+                    # _striptags 把 <br>/<p> 等块级标签转 \n(渲染层 _render_text_content
+                    # 再转 <br> 换行);strip_html_tags 纯删标签会把多行富文本连成一行。
+                    v = _striptags(v)
                 return SuperPrintDesign._fmt_val(v)
             return match.group(0)
 
